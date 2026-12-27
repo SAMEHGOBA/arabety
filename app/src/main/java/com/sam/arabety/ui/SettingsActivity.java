@@ -45,7 +45,7 @@ public class SettingsActivity extends BaseActivity implements Backup.StatusListe
             }
         });
         openBackupFile = registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
-            if (uri != null) restore(uri);
+            if (uri != null) confirmRestore(uri);
         });
         csvSaver = registerForActivityResult(new ActivityResultContracts.CreateDocument("text/csv"), uri -> {
             if (uri != null) exportCsv(uri);
@@ -268,6 +268,19 @@ public class SettingsActivity extends BaseActivity implements Backup.StatusListe
         ab.addView(Ui.label(this, "الإصدار 1.0"));
         about.addView(ab);
         add(about);
+    }
+
+    private void confirmRestore(final Uri uri) {
+        String name = Backup.displayName(this, uri);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("تستعيد النسخة؟")
+                .setMessage("الملف: " + name
+                        + "\n\nالاستعادة هتستبدل كل البيانات اللي في التطبيق دلوقتي باللي في الملف — العربية والتعبئات والصيانة والمصاريف والمواعيد والصور."
+                        + "\n\nقبل ما أستبدل، بحفظ نسخة من بياناتك الحالية على الموبايل، فلو النتيجة مش عاجبتك تقدر ترجع للنسخة القديمة."
+                        + "\n\nمتابع؟")
+                .setPositiveButton("استعيد", (d, w) -> restore(uri))
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private void restore(final Uri uri) {
