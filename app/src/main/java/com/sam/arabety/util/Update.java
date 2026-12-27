@@ -78,6 +78,7 @@ public class Update {
                 String tag = "";
                 String apk = "";
                 String msg = "";
+                String sha = "";
                 HttpURLConnection con = null;
                 try {
                     URL url = new URL(API);
@@ -120,6 +121,8 @@ public class Update {
                             // release body without a versionCode line: fall back to the tag
                             code = currentCode(app) + 1;
                         }
+                        Matcher sm = Pattern.compile("(?i)sha-?256\\s*[:：]?\\s*([a-f0-9]{64})").matcher(body);
+                        if (sm.find()) sha = sm.group(1).toLowerCase();
                         ok = code > 0 && !apk.isEmpty();
                         if (!ok) msg = "الإصدار الأخير مش فيه رقم نسخة أو ملف APK";
                     }
@@ -133,6 +136,7 @@ public class Update {
                     Prefs.set("update_code", String.valueOf(code));
                     Prefs.set("update_tag", tag);
                     Prefs.set("update_url", apk);
+                    Prefs.set("update_sha", sha);
                     Prefs.set("update_error", "");
                 } else {
                     Prefs.set("update_error", msg);
@@ -160,6 +164,91 @@ public class Update {
         } catch (Exception ignored) {
         }
         return false;
+    }
+
+    public static String publishedSha(Context c) {
+        return Prefs.get("update_sha", "");
+    }
+
+    public interface DownloadCb {
+        /** file is null on failure; message says why in Arabic */
+        void done(java.io.File file, String message);
+    }
+
+    /**
+     * Downloads the release apk and refuses it unless its bytes hash to the SHA-256
+     * published in the same release body. No hash, or a mismatch, means no install.
+     */
+    public static void download(final Context c, final DownloadCb cb) {
+        final Context app = c.getApplicationContext();
+        final String urlStr = Prefs.get("update_url", "");
+        final String expected = publishedSha(app);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (urlStr.isEmpty()) {
+                    cb.done(null, "مفيش رابط تنزيل محفوظ. دوّر على تحديث الأول.");
+                    return;
+                }
+                if (expected == null || expected.length() != 64) {
+                    cb.done(null, "الإصدار ده مش منشور معاه بصمة SHA-256، ومش هنثبت ملف من غير بصمة.");
+                    return;
+                }
+                HttpURLConnection con = null;
+                java.io.File out = null;
+                try {
+                    java.io.File dir = new java.io.File(app.getCacheDir(), "apk");
+                    if (!dir.exists()) dir.mkdirs();
+                    out = new java.io.File(dir, "update.apk");
+                    con = (HttpURLConnection) new URL(urlStr).openConnection();
+                    con.setConnectTimeout(20000);
+                    con.setReadTimeout(30000);
+                    con.setRequestProperty("User-Agent", "arabety-android");
+                    int rc = con.getResponseCode();
+                    if (rc != 200) {
+                        cb.done(null, "التنزيل فشل (كود " + rc + ")");
+                        return;
+                    }
+                    java.io.InputStream in = con.getInputStream();
+                    java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+                    fos.close();
+                    in.close();
+
+                    String actual = sha256(out);
+                    if (actual == null || !actual.equalsIgnoreCase(expected)) {
+                        out.delete();
+                        cb.done(null, "الملف اللي نزل مش مطابق للبصمة المنشورة، فمش هتثبت. جرّب تاني.");
+                        return;
+                    }
+                    cb.done(out, "");
+                } catch (Exception e) {
+                    if (out != null) out.delete();
+                    cb.done(null, "التنزيل فشل: " + (e.getMessage() == null ? "خطأ في الشبكة" : e.getMessage()));
+                } finally {
+                    if (con != null) con.disconnect();
+                }
+            }
+        }).start();
+    }
+
+    private static String sha256(java.io.File f) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            in.close();
+            byte[] d = md.digest();
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public static boolean hasNewer(Context c) {

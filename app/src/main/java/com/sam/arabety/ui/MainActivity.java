@@ -102,17 +102,53 @@ public class MainActivity extends BaseActivity implements Backup.StatusListener 
         box.addView(Ui.label(this, "الإصدار اللي عندك " + com.sam.arabety.util.Update.currentName(this)
                 + "، والجديد فيه تحسينات وإصلاحات."));
         MaterialButton b = Ui.button(this, "نزّل الإصدار الجديد", true);
-        b.setOnClickListener(v -> {
-            try {
-                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse(Prefs.get("update_url", ""))));
-            } catch (Exception e) {
-                Ui.toast(this, "مش قادر أفتح صفحة التنزيل");
-            }
-        });
+        b.setOnClickListener(v -> downloadUpdate());
         box.addView(b);
         card.addView(box);
         add(card);
+    }
+
+    private void downloadUpdate() {
+        final androidx.appcompat.app.AlertDialog dlg = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("بنزّل الإصدار الجديد")
+                .setMessage("بستنى التنزيل يخلص، وبعدها هتأكد إن الملف مطابق للبصمة المنشورة قبل ما أفتح التثبيت.")
+                .setCancelable(false)
+                .setNegativeButton("إلغاء", null)
+                .create();
+        dlg.show();
+        com.sam.arabety.util.Update.download(this, (file, message) -> runOnUiThread(() -> {
+            try {
+                if (dlg.isShowing()) dlg.dismiss();
+            } catch (Exception ignored) {
+            }
+            if (file == null) {
+                new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                        .setTitle("التحديث مكمّلش")
+                        .setMessage(message)
+                        .setPositiveButton("تمام", null)
+                        .setNeutralButton("افتح صفحة الإصدار", (d, w) -> {
+                            try {
+                                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(Prefs.get("update_url", ""))));
+                            } catch (Exception e) {
+                                Ui.toast(this, "مش قادر أفتح الصفحة");
+                            }
+                        })
+                        .show();
+                return;
+            }
+            try {
+                android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                        this, getPackageName() + ".files", file);
+                android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                i.setDataAndType(uri, "application/vnd.android.package-archive");
+                i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception e) {
+                Ui.toast(this, "الملف نزل واتأكد، بس مش قادر أفتح المثبّت");
+            }
+        }));
     }
 
     private void emptyState() {
