@@ -1,0 +1,61 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.sam.arabety'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.sam.arabety'
+        minSdk 24
+        targetSdk 34
+        versionCode 2
+        versionName '1.0.1'
+    }
+    signingConfigs {
+        release {
+            def props = new Properties()
+            def propsPath = System.getenv('ARABETY_KEYSTORE_PROPS') ?: "${rootDir}/../keystore.properties"
+            def propsFile = new File(propsPath)
+            if (propsFile.exists()) {
+                propsFile.withInputStream { props.load(it) }
+            }
+            storeFile file(System.getenv('ARABETY_KEYSTORE') ?: props.getProperty('storeFile') ?: '../arabety.jks')
+            storePassword System.getenv('ARABETY_STORE_PASSWORD') ?: props.getProperty('storePassword')
+            keyAlias System.getenv('ARABETY_KEY_ALIAS') ?: props.getProperty('keyAlias') ?: 'arabety'
+            keyPassword System.getenv('ARABETY_KEY_PASSWORD') ?: props.getProperty('keyPassword')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'androidx.work:work-runtime:2.9.0'
+    implementation 'androidx.documentfile:documentfile:1.0.1'
+}
+
+// fail loudly instead of shipping an unsigned or wrongly signed apk
+gradle.taskGraph.whenReady { g ->
+    boolean release = g.allTasks.any { it.name.toLowerCase().contains('release') }
+    if (release) {
+        def cfg = android.signingConfigs.release
+        if (cfg.storePassword == null || cfg.keyPassword == null) {
+            throw new GradleException("Signing password missing: set ARABETY_STORE_PASSWORD / ARABETY_KEY_PASSWORD or put keystore.properties OUTSIDE the project dir.")
+        }
+    }
+}
